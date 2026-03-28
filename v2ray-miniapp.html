@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>VPN Connect</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=SF+Pro+Display:wght@300;400;500;600;700&display=swap');
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+
+  :root {
+    --glass-bg: rgba(255,255,255,0.12);
+    --glass-border: rgba(255,255,255,0.25);
+    --glass-shadow: 0 8px 32px rgba(0,0,0,0.18);
+    --glass-blur: blur(24px) saturate(180%);
+    --accent: #3A8EF6;
+    --accent2: #7B5EA7;
+    --green: #30D158;
+    --red: #FF453A;
+    --text: #fff;
+    --text-secondary: rgba(255,255,255,0.65);
+    --text-tertiary: rgba(255,255,255,0.38);
+    --radius: 22px;
+    --radius-sm: 14px;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    background: #0a0a1a;
+    color: var(--text);
+    min-height: 100vh;
+    overflow: hidden;
+    position: relative;
+  }
+
+  /* Animated mesh background */
+  .bg {
+    position: fixed; inset: 0; z-index: 0;
+    background: 
+      radial-gradient(ellipse 80% 60% at 20% 20%, rgba(58,142,246,0.35) 0%, transparent 60%),
+      radial-gradient(ellipse 70% 70% at 80% 80%, rgba(123,94,167,0.35) 0%, transparent 60%),
+      radial-gradient(ellipse 60% 80% at 50% 100%, rgba(48,209,88,0.15) 0%, transparent 60%),
+      linear-gradient(135deg, #0a0a1a 0%, #0d1225 50%, #10081e 100%);
+    animation: bgShift 12s ease-in-out infinite alternate;
+  }
+
+  @keyframes bgShift {
+    0% { filter: hue-rotate(0deg) brightness(1); }
+    100% { filter: hue-rotate(20deg) brightness(1.08); }
+  }
+
+  /* Floating blobs */
+  .blob {
+    position: fixed; border-radius: 50%; filter: blur(60px);
+    opacity: 0.4; animation: blobFloat 8s ease-in-out infinite;
+    pointer-events: none; z-index: 0;
+  }
+  .blob1 { width: 300px; height: 300px; background: rgba(58,142,246,0.5); top: -100px; left: -80px; animation-delay: 0s; }
+  .blob2 { width: 250px; height: 250px; background: rgba(123,94,167,0.5); bottom: -80px; right: -60px; animation-delay: -4s; }
+  .blob3 { width: 180px; height: 180px; background: rgba(48,209,88,0.3); top: 40%; left: 60%; animation-delay: -2s; }
+
+  @keyframes blobFloat {
+    0%,100% { transform: translate(0,0) scale(1); }
+    33% { transform: translate(30px,-20px) scale(1.05); }
+    66% { transform: translate(-20px,30px) scale(0.95); }
+  }
+
+  /* Screens */
+  .screen {
+    position: fixed; inset: 0; z-index: 10;
+    display: flex; flex-direction: column; align-items: center;
+    padding: calc(var(--safe-top) + 20px) 20px calc(var(--safe-bottom) + 24px);
+    overflow-y: auto; overflow-x: hidden;
+    opacity: 0; pointer-events: none;
+    transform: translateX(60px) scale(0.96);
+    transition: all 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .screen.active {
+    opacity: 1; pointer-events: all;
+    transform: translateX(0) scale(1);
+  }
+  .screen.exit {
+    opacity: 0; pointer-events: none;
+    transform: translateX(-60px) scale(0.96);
+    transition: all 0.3s cubic-bezier(0.4,0,1,1);
+  }
+
+  /* Glass card */
+  .glass {
+    background: var(--glass-bg);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius);
+    box-shadow: var(--glass-shadow), inset 0 1px 0 rgba(255,255,255,0.15);
+  }
+
+  .glass-card {
+    width: 100%;
+    padding: 24px;
+    margin-bottom: 12px;
+  }
+  .glass-card.sm { padding: 16px 20px; }
+
+  /* Buttons */
+  .btn {
+    width: 100%; padding: 16px 24px;
+    border: none; border-radius: var(--radius-sm);
+    font-size: 17px; font-weight: 600;
+    cursor: pointer; transition: all 0.2s;
+    position: relative; overflow: hidden;
+    letter-spacing: -0.2px;
+  }
+  .btn::after {
+    content: ''; position: absolute; inset: 0;
+    background: rgba(255,255,255,0);
+    transition: background 0.15s;
+  }
+  .btn:active::after { background: rgba(255,255,255,0.12); }
+  .btn:active { transform: scale(0.97); }
+
+  .btn-primary {
+    background: linear-gradient(135deg, var(--accent), #5B6CF6);
+    color: #fff;
+    box-shadow: 0 4px 24px rgba(58,142,246,0.4), inset 0 1px 0 rgba(255,255,255,0.2);
+  }
+  .btn-secondary {
+    background: var(--glass-bg);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    border: 1px solid var(--glass-border);
+    color: var(--text);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.15);
+  }
+  .btn-success {
+    background: linear-gradient(135deg, var(--green), #28B84A);
+    color: #fff;
+    box-shadow: 0 4px 24px rgba(48,209,88,0.4), inset 0 1px 0 rgba(255,255,255,0.2);
+  }
+  .btn-ghost {
+    background: transparent; color: var(--accent);
+    border: 1.5px solid rgba(58,142,246,0.4);
+    box-shadow: none;
+  }
+
+  /* Logo / Icon */
+  .logo-wrap {
+    width: 90px; height: 90px; border-radius: 28px; margin: 0 auto 24px;
+    display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(135deg, rgba(58,142,246,0.3), rgba(123,94,167,0.3));
+    border: 1px solid rgba(255,255,255,0.2);
+    backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+    box-shadow: 0 8px 32px rgba(58,142,246,0.3), inset 0 1px 0 rgba(255,255,255,0.2);
+    font-size: 42px;
+  }
+
+  /* Typography */
+  h1 { font-size: 28px; font-weight: 700; letter-spacing: -0.5px; line-height: 1.2; text-align: center; }
+  h2 { font-size: 22px; font-weight: 700; letter-spacing: -0.3px; }
+  h3 { font-size: 17px; font-weight: 600; }
+  p { font-size: 15px; color: var(--text-secondary); line-height: 1.5; }
+  .caption { font-size: 13px; color: var(--text-tertiary); }
+
+  /* Language selector */
+  .lang-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; }
+  .lang-btn {
+    padding: 16px 12px; border-radius: var(--radius-sm);
+    background: var(--glass-bg); border: 1.5px solid var(--glass-border);
+    backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+    cursor: pointer; transition: all 0.2s; text-align: center;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.1);
+  }
+  .lang-btn:active { transform: scale(0.96); }
+  .lang-btn.selected {
+    border-color: var(--accent);
+    background: rgba(58,142,246,0.2);
+    box-shadow: 0 0 0 1px rgba(58,142,246,0.5), inset 0 1px 0 rgba(255,255,255,0.15);
+  }
+  .lang-btn .flag { font-size: 32px; display: block; margin-bottom: 6px; }
+  .lang-btn .lang-name { font-size: 14px; font-weight: 600; color: var(--text); }
+
+  /* Form */
+  .input-wrap { position: relative; width: 100%; margin-bottom: 12px; }
+  .input-label { font-size: 13px; font-weight: 500; color: var(--text-secondary); margin-bottom: 6px; display: block; }
+  .input-field {
+    width: 100%; padding: 14px 16px; font-size: 15px;
+    background: rgba(255,255,255,0.08); border: 1.5px solid rgba(255,255,255,0.15);
+    border-radius: var(--radius-sm); color: var(--text);
+    outline: none; transition: all 0.2s;
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    font-family: inherit;
+  }
+  .input-field:focus { border-color: var(--accent); background: rgba(58,142,246,0.1); box-shadow: 0 0 0 3px rgba(58,142,246,0.15); }
+  .input-field::placeholder { color: var(--text-tertiary); }
+
+  /* Device selector */
+  .device-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; }
+  .device-card {
+    padding: 24px 16px; border-radius: var(--radius);
+    background: var(--glass-bg); border: 1.5px solid var(--glass-border);
+    backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+    cursor: pointer; transition: all 0.25s; text-align: center;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.1);
+  }
+  .device-card:active { transform: scale(0.95); }
+  .device-card.selected {
+    border-color: var(--accent);
+    background: rgba(58,142,246,0.15);
+    box-shadow: 0 0 0 1px rgba(58,142,246,0.4), 0 8px 24px rgba(58,142,246,0.2), inset 0 1px 0 rgba(255,255,255,0.2);
+  }
+  .device-icon { font-size: 48px; margin-bottom: 10px; display: block; }
+  .device-name { font-size: 15px; font-weight: 600; }
+  .device-sub { font-size: 12px; color: var(--text-secondary); margin-top: 4px; }
+
+  /* Download card */
+  .download-card {
+    display: flex; align-items: center; gap: 14px;
+    padding: 16px 18px; border-radius: var(--radius-sm);
+    background: var(--glass-bg); border: 1px solid var(--glass-border);
+    backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+    cursor: pointer; transition: all 0.2s; width: 100%; margin-bottom: 10px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.1);
+    text-decoration: none; color: var(--text);
+  }
+  .download-card:active { transform: scale(0.97); }
+  .download-icon { width: 48px; height: 48px; border-radius: 12px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 26px; }
+  .dl-ios { background: linear-gradient(135deg, #2C2C2E, #1C1C1E); }
+  .dl-android { background: linear-gradient(135deg, #3DDC84, #2DA86A); }
+  .download-info { flex: 1; }
+  .download-name { font-size: 15px; font-weight: 600; }
+  .download-store { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+  .download-arrow { font-size: 18px; color: var(--text-tertiary); }
+
+  /* Tariff */
+  .tariff-card {
+    width: 100%; padding: 20px; border-radius: var(--radius);
+    background: var(--glass-bg); border: 1.5px solid var(--glass-border);
+    backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+    cursor: pointer; transition: all 0.25s; margin-bottom: 10px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.1);
+    position: relative; overflow: hidden;
+  }
+  .tariff-card::before {
+    content: ''; position: absolute; inset: 0;
+    background: linear-gradient(135deg, rgba(255,255,255,0.04) 0%, transparent 60%);
+    pointer-events: none;
+  }
+  .tariff-card:active { transform: scale(0.97); }
+  .tariff-card.selected {
+    border-color: var(--accent);
+    background: rgba(58,142,246,0.12);
+    box-shadow: 0 0 0 1px rgba(58,142,246,0.4), 0 8px 24px rgba(58,142,246,0.15), inset 0 1px 0 rgba(255,255,255,0.2);
+  }
+  .tariff-card.popular { border-color: rgba(255,165,0,0.5); }
+  .tariff-card.popular.selected { border-color: var(--accent); }
+  .tariff-badge {
+    position: absolute; top: 12px; right: 12px;
+    background: linear-gradient(135deg, #FF9500, #FF6B00);
+    color: #fff; font-size: 11px; font-weight: 700;
+    padding: 3px 10px; border-radius: 20px;
+    box-shadow: 0 2px 8px rgba(255,149,0,0.4);
+    text-transform: uppercase; letter-spacing: 0.5px;
+  }
+  .tariff-header { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+  .tariff-emoji { font-size: 28px; }
+  .tariff-title { font-size: 17px; font-weight: 700; }
+  .tariff-duration { font-size: 13px; color: var(--text-secondary); }
+  .tariff-price { font-size: 28px; font-weight: 800; letter-spacing: -1px; }
+  .tariff-price span { font-size: 16px; font-weight: 500; color: var(--text-secondary); }
+  .tariff-features { margin-top: 10px; display: flex; flex-direction: column; gap: 5px; }
+  .tariff-feat { font-size: 13px; color: var(--text-secondary); display: flex; align-items: center; gap: 6px; }
+  .tariff-feat::before { content: '✓'; color: var(--green); font-weight: 700; font-size: 12px; }
+
+  /* Payment */
+  .pay-option {
+    display: flex; align-items: center; gap: 14px;
+    padding: 16px 18px; border-radius: var(--radius-sm);
+    background: var(--glass-bg); border: 1.5px solid var(--glass-border);
+    backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+    cursor: pointer; transition: all 0.2s; width: 100%; margin-bottom: 10px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.1);
+  }
+  .pay-option:active { transform: scale(0.97); }
+  .pay-option.selected {
+    border-color: var(--accent);
+    background: rgba(58,142,246,0.12);
+    box-shadow: 0 0 0 1px rgba(58,142,246,0.4), inset 0 1px 0 rgba(255,255,255,0.2);
+  }
+  .pay-icon { width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 22px; flex-shrink: 0; }
+  .pay-info { flex: 1; }
+  .pay-name { font-size: 15px; font-weight: 600; }
+  .pay-desc { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+  .pay-radio { width: 22px; height: 22px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.3); display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: all 0.2s; }
+  .pay-option.selected .pay-radio { border-color: var(--accent); background: var(--accent); }
+  .pay-option.selected .pay-radio::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #fff; }
+
+  /* Success / Key */
+  .success-icon {
+    width: 100px; height: 100px; border-radius: 50%; margin: 0 auto 24px;
+    display: flex; align-items: center; justify-content: center; font-size: 50px;
+    background: rgba(48,209,88,0.15); border: 1px solid rgba(48,209,88,0.3);
+    box-shadow: 0 0 60px rgba(48,209,88,0.25), inset 0 1px 0 rgba(255,255,255,0.15);
+    animation: successPop 0.6s cubic-bezier(0.34,1.56,0.64,1);
+  }
+  @keyframes successPop {
+    0% { transform: scale(0) rotate(-30deg); opacity: 0; }
+    100% { transform: scale(1) rotate(0deg); opacity: 1; }
+  }
+
+  .key-box {
+    background: rgba(0,0,0,0.25); border: 1px solid rgba(255,255,255,0.12);
+    border-radius: var(--radius-sm); padding: 14px 16px;
+    font-family: 'SF Mono', 'Fira Code', monospace; font-size: 11px;
+    color: rgba(58,142,246,0.9); word-break: break-all; line-height: 1.6;
+    position: relative; margin-bottom: 12px;
+    box-shadow: inset 0 2px 8px rgba(0,0,0,0.3);
+  }
+  .key-label { font-size: 11px; font-weight: 600; color: var(--text-tertiary); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px; font-family: inherit; }
+
+  .receipt-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.06); }
+  .receipt-row:last-child { border-bottom: none; }
+  .receipt-label { font-size: 14px; color: var(--text-secondary); }
+  .receipt-value { font-size: 14px; font-weight: 600; }
+
+  /* Step indicator */
+  .steps {
+    display: flex; gap: 6px; align-items: center; margin-bottom: 28px;
+    justify-content: center; width: 100%;
+  }
+  .step-dot {
+    height: 4px; border-radius: 2px; transition: all 0.4s;
+    background: rgba(255,255,255,0.2);
+  }
+  .step-dot.done { background: var(--accent); width: 20px; }
+  .step-dot.active { background: #fff; width: 28px; }
+  .step-dot.future { width: 8px; }
+
+  /* Spacing helpers */
+  .spacer { flex: 1; min-height: 16px; }
+  .mt8 { margin-top: 8px; }
+  .mt16 { margin-top: 16px; }
+  .mt24 { margin-top: 24px; }
+  .mb8 { margin-bottom: 8px; }
+  .text-center { text-align: center; }
+
+  /* Nav back button */
+  .back-btn {
+    position: absolute; top: calc(var(--safe-top) + 16px); left: 16px;
+    width: 36px; height: 36px; border-radius: 50%;
+    background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.15);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px; cursor: pointer; transition: all 0.2s; z-index: 100;
+    color: var(--text);
+  }
+  .back-btn:active { transform: scale(0.9); background: rgba(255,255,255,0.18); }
+
+  /* Toast */
+  .toast {
+    position: fixed; bottom: calc(var(--safe-bottom) + 100px); left: 50%; transform: translateX(-50%) translateY(20px);
+    background: rgba(30,30,40,0.95); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(255,255,255,0.15); border-radius: 100px;
+    padding: 12px 20px; font-size: 14px; font-weight: 500;
+    color: #fff; z-index: 9999; opacity: 0; transition: all 0.3s;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.3); white-space: nowrap;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { display: none; }
+
+  /* Pulse animation for icons */
+  @keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(58,142,246,0.4); } 50% { box-shadow: 0 0 0 12px rgba(58,142,246,0); } }
+
+  .screen-content { width: 100%; max-width: 440px; display: flex; flex-direction: column; align-items: center; }
+</style>
+</head>
+<body>
+
+<div class="bg"></div>
+<div class="blob blob1"></div>
+<div class="blob blob2"></div>
+<div class="blob blob3"></div>
+
+<!-- SCREEN 0: Welcome / Start -->
+<div class="screen active" id="s0">
+  <div class="screen-content">
+    <div style="height: 40px"></div>
+    <div class="logo-wrap">🛡️</div>
+    <h1>VPN Connect</h1>
+    <p class="text-center mt8" style="max-width: 280px">Безопасный и быстрый VPN через v2rayTun. Подключайся за 2 минуты.</p>
+
+    <div class="glass glass-card mt24" style="padding: 18px 20px;">
+      <div style="display:flex;gap:14px;align-items:center;margin-bottom:14px">
+        <span style="font-size:22px">⚡</span>
+        <div><div style="font-size:14px;font-weight:600">Молниеносная скорость</div><div class="caption">До 1 Гбит/с</div></div>
+      </div>
+      <div style="display:flex;gap:14px;align-items:center;margin-bottom:14px">
+        <span style="font-size:22px">🔒</span>
+        <div><div style="font-size:14px;font-weight:600">VLESS / VMESS шифрование</div><div class="caption">Военный уровень защиты</div></div>
+      </div>
+      <div style="display:flex;gap:14px;align-items:center">
+        <span style="font-size:22px">🌍</span>
+        <div><div style="font-size:14px;font-weight:600">Серверы по всему миру</div><div class="caption">EU · US · Asia</div></div>
+      </div>
+    </div>
+
+    <div class="spacer"></div>
+    <button class="btn btn-primary mt16" onclick="goTo(1)">Начать →</button>
+    <p class="caption mt8 text-center">Нажимая «Начать», вы принимаете условия использования</p>
+  </div>
+</div>
+
+<!-- SCREEN 1: Language Selection -->
+<div class="screen" id="s1">
+  <div class="back-btn" onclick="goTo(0)">‹</div>
+  <div class="screen-content">
+    <div style="height: 20px"></div>
+    <div class="steps">
+      <div class="step-dot active"></div>
+      <div class="step-dot future"></div>
+      <div class="step-dot future"></div>
+      <div class="step-dot future"></div>
+      <div class="step-dot future"></div>
+    </div>
+    <h2 class="mb8">Выберите язык</h2>
+    <p>Select your language</p>
+
+    <div class="lang-grid mt24" id="langGrid">
+      <div class="lang-btn selected" onclick="selectLang(this,'ru')">
+        <span class="flag">🇷🇺</span>
+        <div class="lang-name">Русский</div>
+      </div>
+      <div class="lang-btn" onclick="selectLang(this,'en')">
+        <span class="flag">🇺🇸</span>
+        <div class="lang-name">English</div>
+      </div>
+      <div class="lang-btn" onclick="selectLang(this,'uz')">
+        <span class="flag">🇺🇿</span>
+        <div class="lang-name">O'zbek</div>
+      </div>
+      <div class="lang-btn" onclick="selectLang(this,'de')">
+        <span class="flag">🇩🇪</span>
+        <div class="lang-name">Deutsch</div>
+      </div>
+    </div>
+
+    <!-- Registration form -->
+    <div class="glass glass-card mt24" style="padding: 20px;">
+      <h3 class="mb8">Регистрация</h3>
+      <div class="input-wrap mt16">
+        <label class="input-label">Имя</label>
+        <input class="input-field" type="text" placeholder="Ваше имя" id="userName">
+      </div>
+      <div class="input-wrap">
+        <label class="input-label">Email</label>
+        <input class="input-field" type="email" placeholder="email@example.com" id="userEmail">
+      </div>
+      <div class="input-wrap">
+        <label class="input-label">Telegram username</label>
+        <input class="input-field" type="text" placeholder="@username" id="userTg" value="@user">
+      </div>
+    </div>
+
+    <div class="spacer"></div>
+    <button class="btn btn-primary mt16" onclick="register()">Зарегистрироваться →</button>
+  </div>
+</div>
+
+<!-- SCREEN 2: Device & Download -->
+<div class="screen" id="s2">
+  <div class="back-btn" onclick="goTo(1)">‹</div>
+  <div class="screen-content">
+    <div style="height: 20px"></div>
+    <div class="steps">
+      <div class="step-dot done"></div>
+      <div class="step-dot active"></div>
+      <div class="step-dot future"></div>
+      <div class="step-dot future"></div>
+      <div class="step-dot future"></div>
+    </div>
+    <h2 class="mb8">Ваше устройство</h2>
+    <p>Выберите платформу для скачивания</p>
+
+    <div class="device-grid mt24" id="deviceGrid">
+      <div class="device-card selected" onclick="selectDevice(this,'ios')">
+        <span class="device-icon">📱</span>
+        <div class="device-name">iPhone</div>
+        <div class="device-sub">iOS 15+</div>
+      </div>
+      <div class="device-card" onclick="selectDevice(this,'android')">
+        <span class="device-icon">🤖</span>
+        <div class="device-name">Android</div>
+        <div class="device-sub">Android 8+</div>
+      </div>
+    </div>
+
+    <div class="glass glass-card mt24" style="padding: 18px 20px;" id="downloadSection">
+      <h3 class="mb8">Скачать v2rayTun</h3>
+      <p class="caption mb8" style="margin-bottom:14px">Установите приложение перед получением ключа</p>
+      <a class="download-card" id="dlAppStore" href="https://apps.apple.com/app/v2raytun/id6476628951" target="_blank">
+        <div class="download-icon dl-ios">🍎</div>
+        <div class="download-info">
+          <div class="download-name">App Store</div>
+          <div class="download-store">для iPhone и iPad</div>
+        </div>
+        <span class="download-arrow">↗</span>
+      </a>
+      <a class="download-card" id="dlPlayStore" href="https://play.google.com/store/apps/details?id=com.v2raytun.android" target="_blank" style="display:none">
+        <div class="download-icon dl-android">🤖</div>
+        <div class="download-info">
+          <div class="download-name">Google Play</div>
+          <div class="download-store">для Android</div>
+        </div>
+        <span class="download-arrow">↗</span>
+      </a>
+    </div>
+
+    <div class="spacer"></div>
+    <button class="btn btn-primary mt16" onclick="goTo(3)">Установил, далее →</button>
+  </div>
+</div>
+
+<!-- SCREEN 3: Tariff -->
+<div class="screen" id="s3">
+  <div class="back-btn" onclick="goTo(2)">‹</div>
+  <div class="screen-content">
+    <div style="height: 20px"></div>
+    <div class="steps">
+      <div class="step-dot done"></div>
+      <div class="step-dot done"></div>
+      <div class="step-dot active"></div>
+      <div class="step-dot future"></div>
+      <div class="step-dot future"></div>
+    </div>
+    <h2 class="mb8">Выберите тариф</h2>
+    <p>Все тарифы включают безлимитный трафик</p>
+
+    <div id="tariffList" class="mt24" style="width:100%">
+
+      <div class="tariff-card" onclick="selectTariff(this,'trial','0','7 дней бесплатно')">
+        <div class="tariff-header">
+          <span class="tariff-emoji">🎁</span>
+          <div>
+            <div class="tariff-title">Пробный</div>
+            <div class="tariff-duration">7 дней</div>
+          </div>
+        </div>
+        <div class="tariff-price">Бесплатно <span>/ 7 дней</span></div>
+        <div class="tariff-features">
+          <div class="tariff-feat">1 устройство</div>
+          <div class="tariff-feat">100 Мбит/с</div>
+          <div class="tariff-feat">2 сервера</div>
+        </div>
+      </div>
+
+      <div class="tariff-card popular selected" onclick="selectTariff(this,'month','3.99','1 месяц')">
+        <div class="tariff-badge">🔥 Популярный</div>
+        <div class="tariff-header">
+          <span class="tariff-emoji">⚡</span>
+          <div>
+            <div class="tariff-title">Базовый</div>
+            <div class="tariff-duration">1 месяц</div>
+          </div>
+        </div>
+        <div class="tariff-price">$3.99 <span>/ мес</span></div>
+        <div class="tariff-features">
+          <div class="tariff-feat">3 устройства</div>
+          <div class="tariff-feat">500 Мбит/с</div>
+          <div class="tariff-feat">10 серверов</div>
+        </div>
+      </div>
+
+      <div class="tariff-card" onclick="selectTariff(this,'quarter','9.99','3 месяца')">
+        <div class="tariff-header">
+          <span class="tariff-emoji">🚀</span>
+          <div>
+            <div class="tariff-title">Квартальный</div>
+            <div class="tariff-duration">3 месяца</div>
+          </div>
+        </div>
+        <div class="tariff-price">$9.99 <span>/ 3 мес</span></div>
+        <div class="tariff-features">
+          <div class="tariff-feat">5 устройств</div>
+          <div class="tariff-feat">1 Гбит/с</div>
+          <div class="tariff-feat">Все серверы</div>
+          <div class="tariff-feat">Экономия 16%</div>
+        </div>
+      </div>
+
+      <div class="tariff-card" onclick="selectTariff(this,'year','29.99','1 год')">
+        <div class="tariff-header">
+          <span class="tariff-emoji">👑</span>
+          <div>
+            <div class="tariff-title">Годовой</div>
+            <div class="tariff-duration">12 месяцев</div>
+          </div>
+        </div>
+        <div class="tariff-price">$29.99 <span>/ год</span></div>
+        <div class="tariff-features">
+          <div class="tariff-feat">10 устройств</div>
+          <div class="tariff-feat">1 Гбит/с</div>
+          <div class="tariff-feat">Все серверы + новые</div>
+          <div class="tariff-feat">Экономия 37%</div>
+        </div>
+      </div>
+
+    </div>
+
+    <div class="spacer"></div>
+    <button class="btn btn-primary mt16" onclick="goTo(4)">Выбрать тариф →</button>
+  </div>
+</div>
+
+<!-- SCREEN 4: Payment -->
+<div class="screen" id="s4">
+  <div class="back-btn" onclick="goTo(3)">‹</div>
+  <div class="screen-content">
+    <div style="height: 20px"></div>
+    <div class="steps">
+      <div class="step-dot done"></div>
+      <div class="step-dot done"></div>
+      <div class="step-dot done"></div>
+      <div class="step-dot active"></div>
+      <div class="step-dot future"></div>
+    </div>
+    <h2 class="mb8">Способ оплаты</h2>
+    <p>Выберите удобный способ</p>
+
+    <!-- Order summary -->
+    <div class="glass glass-card mt24" style="padding:16px 20px">
+      <div class="receipt-row">
+        <span class="receipt-label">Тариф</span>
+        <span class="receipt-value" id="summaryTariff">Базовый · 1 месяц</span>
+      </div>
+      <div class="receipt-row">
+        <span class="receipt-label">Итого</span>
+        <span class="receipt-value" style="color:var(--accent);font-size:18px" id="summaryPrice">$3.99</span>
+      </div>
+    </div>
+
+    <div id="payList" style="width:100%;margin-top:12px">
+
+      <div class="pay-option selected" onclick="selectPay(this,'card')">
+        <div class="pay-icon" style="background:linear-gradient(135deg,#1a1a3e,#2d2d5e)">💳</div>
+        <div class="pay-info">
+          <div class="pay-name">Банковская карта</div>
+          <div class="pay-desc">Visa, Mastercard, Мир</div>
+        </div>
+        <div class="pay-radio"></div>
+      </div>
+
+      <div class="pay-option" onclick="selectPay(this,'crypto')">
+        <div class="pay-icon" style="background:linear-gradient(135deg,#1a2e1a,#1f3d1f)">₿</div>
+        <div class="pay-info">
+          <div class="pay-name">Криптовалюта</div>
+          <div class="pay-desc">USDT, BTC, TON</div>
+        </div>
+        <div class="pay-radio"></div>
+      </div>
+
+      <div class="pay-option" onclick="selectPay(this,'telegram')">
+        <div class="pay-icon" style="background:linear-gradient(135deg,#0a2a3e,#0d3a5e)">✈️</div>
+        <div class="pay-info">
+          <div class="pay-name">Telegram Stars</div>
+          <div class="pay-desc">Оплата внутри Telegram</div>
+        </div>
+        <div class="pay-radio"></div>
+      </div>
+
+      <div class="pay-option" onclick="selectPay(this,'qiwi')">
+        <div class="pay-icon" style="background:linear-gradient(135deg,#2e1a00,#4a2a00)">🥝</div>
+        <div class="pay-info">
+          <div class="pay-name">QIWI / ЮMoney</div>
+          <div class="pay-desc">Электронные кошельки</div>
+        </div>
+        <div class="pay-radio"></div>
+      </div>
+
+    </div>
+
+    <div class="spacer"></div>
+    <button class="btn btn-success mt16" onclick="pay()" id="payBtn">Оплатить $3.99 →</button>
+    <p class="caption mt8 text-center">🔒 Безопасная оплата · Данные зашифрованы</p>
+  </div>
+</div>
+
+<!-- SCREEN 5: Receipt + Key -->
+<div class="screen" id="s5">
+  <div class="screen-content">
+    <div style="height: 20px"></div>
+    <div class="steps">
+      <div class="step-dot done"></div>
+      <div class="step-dot done"></div>
+      <div class="step-dot done"></div>
+      <div class="step-dot done"></div>
+      <div class="step-dot active"></div>
+    </div>
+
+    <div class="success-icon">✅</div>
+    <h1>Оплата прошла!</h1>
+    <p class="text-center mt8">Ваш ключ готов к использованию</p>
+
+    <!-- Receipt -->
+    <div class="glass glass-card mt24">
+      <h3 style="margin-bottom:12px">🧾 Чек об оплате</h3>
+      <div class="receipt-row">
+        <span class="receipt-label">Номер транзакции</span>
+        <span class="receipt-value caption" id="txId">#TXN-00000</span>
+      </div>
+      <div class="receipt-row">
+        <span class="receipt-label">Тариф</span>
+        <span class="receipt-value" id="rcTariff">Базовый</span>
+      </div>
+      <div class="receipt-row">
+        <span class="receipt-label">Период</span>
+        <span class="receipt-value" id="rcPeriod">1 месяц</span>
+      </div>
+      <div class="receipt-row">
+        <span class="receipt-label">Оплачено</span>
+        <span class="receipt-value" style="color:var(--green)" id="rcPrice">$3.99</span>
+      </div>
+      <div class="receipt-row">
+        <span class="receipt-label">Действует до</span>
+        <span class="receipt-value" id="rcExpiry">—</span>
+      </div>
+      <div class="receipt-row">
+        <span class="receipt-label">Статус</span>
+        <span class="receipt-value" style="color:var(--green)">✓ Активен</span>
+      </div>
+    </div>
+
+    <!-- Key -->
+    <div class="glass glass-card">
+      <h3 style="margin-bottom:12px">🔑 Ваш ключ v2rayTun</h3>
+      <div class="caption mb8" style="margin-bottom:10px">Скопируйте ключ и вставьте в приложение v2rayTun</div>
+      <div class="key-box" id="keyBox">
+        <div class="key-label">VLESS KEY</div>
+        vless://loading...@server.vpnconnect.io:443?encryption=none&security=tls&sni=server.vpnconnect.io&type=ws&path=%2Fvless#VPN-Connect
+      </div>
+      <button class="btn btn-primary" onclick="copyKey()" style="margin-bottom:10px">📋 Копировать ключ</button>
+      <button class="btn btn-secondary" onclick="openApp()">🚀 Открыть v2rayTun</button>
+    </div>
+
+    <!-- Instructions -->
+    <div class="glass glass-card" style="padding:16px 20px">
+      <h3 style="margin-bottom:12px">📖 Как подключиться</h3>
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <div style="display:flex;gap:12px;align-items:flex-start">
+          <div style="width:24px;height:24px;border-radius:50%;background:var(--accent);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex-shrink:0">1</div>
+          <div style="font-size:13px;color:var(--text-secondary);line-height:1.4">Откройте v2rayTun и нажмите «+» в правом верхнем углу</div>
+        </div>
+        <div style="display:flex;gap:12px;align-items:flex-start">
+          <div style="width:24px;height:24px;border-radius:50%;background:var(--accent);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex-shrink:0">2</div>
+          <div style="font-size:13px;color:var(--text-secondary);line-height:1.4">Выберите «Импорт из буфера обмена» или «Вставить ключ»</div>
+        </div>
+        <div style="display:flex;gap:12px;align-items:flex-start">
+          <div style="width:24px;height:24px;border-radius:50%;background:var(--accent);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex-shrink:0">3</div>
+          <div style="font-size:13px;color:var(--text-secondary);line-height:1.4">Нажмите «Подключить» — готово!</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="spacer"></div>
+    <button class="btn btn-ghost mt8 mb8" onclick="goTo(0)" style="margin-bottom:24px">← На главную</button>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+// State
+const state = {
+  lang: 'ru',
+  device: 'ios',
+  tariff: 'month',
+  tariffName: 'Базовый · 1 месяц',
+  price: '3.99',
+  period: '1 месяц',
+  payMethod: 'card',
+  currentScreen: 0,
+};
+
+// Telegram WebApp init
+if (window.Telegram?.WebApp) {
+  window.Telegram.WebApp.ready();
+  window.Telegram.WebApp.expand();
+  // Pre-fill telegram username
+  const tgUser = window.Telegram.WebApp.initDataUnsafe?.user;
+  if (tgUser) {
+    if (tgUser.username) document.getElementById('userTg').value = '@' + tgUser.username;
+    if (tgUser.first_name) document.getElementById('userName').value = tgUser.first_name;
+  }
+}
+
+function goTo(n) {
+  const cur = document.getElementById('s' + state.currentScreen);
+  const next = document.getElementById('s' + n);
+  cur.classList.add('exit');
+  setTimeout(() => { cur.classList.remove('active','exit'); }, 300);
+  setTimeout(() => {
+    next.classList.add('active');
+    next.scrollTop = 0;
+    state.currentScreen = n;
+  }, 200);
+}
+
+function selectLang(el, lang) {
+  document.querySelectorAll('.lang-btn').forEach(b => b.classList.remove('selected'));
+  el.classList.add('selected');
+  state.lang = lang;
+}
+
+function register() {
+  const name = document.getElementById('userName').value.trim();
+  const email = document.getElementById('userEmail').value.trim();
+  if (!name) { showToast('⚠️ Введите ваше имя'); return; }
+  if (!email) { showToast('⚠️ Введите email'); return; }
+  goTo(2);
+}
+
+function selectDevice(el, device) {
+  document.querySelectorAll('.device-card').forEach(c => c.classList.remove('selected'));
+  el.classList.add('selected');
+  state.device = device;
+  document.getElementById('dlAppStore').style.display = device === 'ios' ? 'flex' : 'none';
+  document.getElementById('dlPlayStore').style.display = device === 'android' ? 'flex' : 'none';
+}
+
+function selectTariff(el, id, price, label) {
+  document.querySelectorAll('.tariff-card').forEach(c => c.classList.remove('selected'));
+  el.classList.add('selected');
+  state.tariff = id; state.price = price; state.tariffName = label;
+  state.period = label;
+  // Update payment screen summary
+  document.getElementById('summaryTariff').textContent = label;
+  document.getElementById('summaryPrice').textContent = price === '0' ? 'Бесплатно' : '$' + price;
+  document.getElementById('payBtn').textContent = price === '0' ? 'Активировать бесплатно →' : 'Оплатить $' + price + ' →';
+}
+
+function selectPay(el, method) {
+  document.querySelectorAll('.pay-option').forEach(o => o.classList.remove('selected'));
+  el.classList.add('selected');
+  state.payMethod = method;
+}
+
+function pay() {
+  // Simulate payment processing
+  const btn = document.getElementById('payBtn');
+  btn.textContent = '⏳ Обработка...';
+  btn.disabled = true;
+
+  setTimeout(() => {
+    // Generate fake key and receipt
+    const uuid = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+      const r = Math.random() * 16 | 0;
+      return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
+    });
+    const txn = '#TXN-' + Math.floor(Math.random() * 9000000 + 1000000);
+    const server = ['eu1', 'eu2', 'us1', 'sg1'][Math.floor(Math.random() * 4)];
+
+    const key = `vless://${uuid}@${server}.vpnconnect.io:443?encryption=none&security=tls&sni=${server}.vpnconnect.io&fp=chrome&type=ws&host=${server}.vpnconnect.io&path=%2Fvless%3Fed%3D2048#VPN-${server.toUpperCase()}`;
+
+    document.getElementById('keyBox').innerHTML = `<div class="key-label">VLESS KEY · ${server.toUpperCase()}</div>${key}`;
+    document.getElementById('txId').textContent = txn;
+    document.getElementById('rcTariff').textContent = state.tariffName.split('·')[0].trim();
+    document.getElementById('rcPeriod').textContent = state.period;
+    document.getElementById('rcPrice').textContent = state.price === '0' ? 'Бесплатно' : '$' + state.price;
+
+    // Calculate expiry
+    const expiry = new Date();
+    if (state.tariff === 'trial') expiry.setDate(expiry.getDate() + 7);
+    else if (state.tariff === 'month') expiry.setMonth(expiry.getMonth() + 1);
+    else if (state.tariff === 'quarter') expiry.setMonth(expiry.getMonth() + 3);
+    else if (state.tariff === 'year') expiry.setFullYear(expiry.getFullYear() + 1);
+    document.getElementById('rcExpiry').textContent = expiry.toLocaleDateString('ru-RU', { day:'numeric', month:'long', year:'numeric' });
+
+    window._vpnKey = key;
+
+    btn.textContent = state.price === '0' ? 'Активировать бесплатно →' : 'Оплатить $' + state.price + ' →';
+    btn.disabled = false;
+
+    goTo(5);
+  }, 2000);
+}
+
+function copyKey() {
+  const key = window._vpnKey || document.getElementById('keyBox').textContent.replace('VLESS KEY','').trim();
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(key.replace(/.*?\n/,'').trim()).then(() => showToast('✅ Ключ скопирован!'));
+  } else {
+    const ta = document.createElement('textarea');
+    ta.value = key; document.body.appendChild(ta);
+    ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
+    showToast('✅ Ключ скопирован!');
+  }
+}
+
+function openApp() {
+  const device = state.device;
+  const url = device === 'ios'
+    ? 'https://apps.apple.com/app/v2raytun/id6476628951'
+    : 'https://play.google.com/store/apps/details?id=com.v2raytun.android';
+  window.open(url, '_blank');
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+// Init payment summary
+document.getElementById('summaryTariff').textContent = state.tariffName;
+document.getElementById('summaryPrice').textContent = '$' + state.price;
+</script>
+</body>
+</html>
